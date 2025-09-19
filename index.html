@@ -1,0 +1,450 @@
+<!--
+Flappy Bird Game Template
+
+Thanks for using my flappy template!
+Template made by zix!
+You don't need to give me credits
+This template was made to get skidded by people.
+Notes are for: The Title Changing/your credits
+
+Change "flappy template" to your flappy game name
+replace "Zix" with your name!
+if you understand javascript and html you can add other stuff
+so yeah remove all dev notes if you want!
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <!-- Put Title Below -->
+  <title>flappy template</title>
+  <style>
+    :root {
+      --bg: #70c5ce;
+      --ground: #d1a14a;
+      --pipe: #2e8b57;
+      --bird: #ffcc00;
+      --text: #ffffff;
+    }
+    html,body { height:100%; margin:0; }
+    body {
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background: linear-gradient(to bottom, var(--bg) 0%, #9ee0e8 100%);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    #game-wrap {
+      width: 420px;
+      max-width: 95vw;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+      border-radius: 10px;
+      overflow: hidden;
+      background: linear-gradient(#9fe6f0, #86dbe0);
+    }
+    canvas { display:block; width:100%; height:600px; background: transparent; touch-action: manipulation; }
+    .overlay {
+      position: absolute;
+      left:0; right:0;
+      top:0; bottom:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      pointer-events:none;
+    }
+    .ui {
+      position:relative;
+      padding: 12px;
+      color:var(--text);
+      font-weight:700;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+      pointer-events:auto;
+    }
+    .topbar{
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+    }
+    .center-msg{
+      text-align:center;
+      margin-top: 30px;
+    }
+    button {
+      font:inherit;
+      padding:8px 12px;
+      border-radius:6px;
+      border: none;
+      cursor:pointer;
+      background:rgba(255,255,255,0.12);
+      color:var(--text);
+      backdrop-filter: blur(4px);
+    }
+    small.hint { display:block; color:rgba(255,255,255,0.95); opacity:0.9; margin-top:8px; font-weight:500; }
+    footer { padding:8px 12px; color:rgba(255,255,255,0.9); font-size:12px; text-align:center; }
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <div style="position:relative;">
+      <canvas id="game"></canvas>
+
+      <div class="overlay" aria-hidden="true">
+        <div class="ui" id="ui">
+          <div class="topbar">
+            <div>Score: <span id="score">0</span></div>
+            <div>Best: <span id="best">0</span></div>
+          </div>
+
+			
+          <div class="center-msg" id="centerMsg" style="margin-top:40px;">
+			<!-- Put Title Below -->
+            <h2 id="title">flappy template</h2>
+            <div id="sub">Click / Tap / Press space to flap</div>
+            <div style="margin-top:14px;">
+              <button id="startBtn">Start</button>
+            </div>
+            <small class="hint">Avoid pipes. Each pass +1 point.</small>
+          </div>
+
+        </div>
+      </div>
+    </div>
+    <!-- Your Credits -->
+    <footer>Made by zix with love&hearts;</footer>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('game-wrap');
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  canvas.style.height = '600px';
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const centerMsg = document.getElementById('centerMsg');
+  const startBtn = document.getElementById('startBtn');
+
+  const GRAVITY = 900;
+  const FLAP_V = -300;
+  const PIPE_W = 60;
+  const PIPE_GAP = 160;
+  const PIPE_SPACING = 220;
+  const PIPE_SPEED = 140;
+  const BIRD_RADIUS = 16;
+  const FLOOR_HEIGHT = 90;
+  const SPAWN_OFFSET = 300;
+
+  let state = 'menu';
+  let width, height;
+  let bird = null;
+  let pipes = [];
+  let lastTime = null;
+  let spawnTimer = 0;
+  let score = 0;
+  let best = Number(localStorage.getItem('flappy_best') || 0);
+
+  bestEl.textContent = best;
+
+  function reset() {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    bird = {
+      x: Math.round(width * 0.25),
+      y: Math.round(height * 0.5),
+      vy: 0,
+      radius: BIRD_RADIUS
+    };
+    pipes = [];
+    score = 0;
+    spawnTimer = 0;
+    lastTime = null;
+    updateScoreUI();
+  }
+
+  function start() {
+    reset();
+    state = 'playing';
+    centerMsg.style.display = 'none';
+    lastTime = performance.now();
+    loop(lastTime);
+    playBlink();
+  }
+
+  function gameOver() {
+    state = 'over';
+    centerMsg.style.display = 'block';
+    document.getElementById('title').textContent = 'Game Over';
+    document.getElementById('sub').textContent = 'Click or press Space to restart';
+    startBtn.textContent = 'Restart';
+    centerMsg.querySelector('.hint').textContent = 'Score: ' + score;
+    if (score > best) {
+      best = score;
+      localStorage.setItem('flappy_best', best);
+      bestEl.textContent = best;
+    }
+    playThud();
+  }
+
+  function updateScoreUI() {
+    scoreEl.textContent = score;
+    bestEl.textContent = best;
+  }
+  
+  function flap() {
+    if (state === 'menu') {
+      start();
+      return;
+    }
+    if (state === 'over') {
+	  // put title below
+      document.getElementById('title').textContent = 'FLAPPY — simple';
+      document.getElementById('sub').textContent = 'Click / Tap / Press space to flap';
+      centerMsg.querySelector('.hint').textContent = 'Avoid pipes. Each pass +1 point.';
+      start();
+      return;
+    }
+    bird.vy = FLAP_V;
+    playFlap();
+  }
+
+  canvas.addEventListener('mousedown', (e) => { e.preventDefault(); flap(); });
+  canvas.addEventListener('touchstart', (e) => { e.preventDefault(); flap(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      flap();
+    }
+  });
+  startBtn.addEventListener('click', (e) => { e.preventDefault(); flap(); });
+	// pipe generator
+  function spawnPipe() {
+
+    const gapY = Math.max(60, Math.random() * (height - FLOOR_HEIGHT - 120)) + PIPE_GAP/2;
+    const pipe = {
+      x: width + SPAWN_OFFSET / 2,
+      gapY: gapY,
+      passed: false
+    };
+    pipes.push(pipe);
+  }
+
+  function rectsIntersect(rx, ry, rw, rh, cx, cy, r) {
+    const closestX = Math.max(rx, Math.min(cx, rx + rw));
+    const closestY = Math.max(ry, Math.min(cy, ry + rh));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return (dx * dx + dy * dy) < (r * r);
+  }
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  function ensureAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
+
+  function playFlap() {
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.value = 440;
+    g.gain.value = 0.07;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    o.frequency.exponentialRampToValueAtTime(660, audioCtx.currentTime + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.12);
+    o.stop(audioCtx.currentTime + 0.13);
+  }
+  function playThud() {
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = 120;
+    g.gain.value = 0.15;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+    o.stop(audioCtx.currentTime + 0.52);
+  }
+  function playBlink() {
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'square';
+    o.frequency.value = 660;
+    g.gain.value = 0.04;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.08);
+    o.stop(audioCtx.currentTime + 0.09);
+  }
+
+  function loop(now) {
+    if (state !== 'playing') return;
+    const dt = Math.min(0.05, (now - lastTime) / 1000); // clamp dt
+    lastTime = now;
+
+    bird.vy += GRAVITY * dt;
+    bird.y += bird.vy * dt;
+
+    spawnTimer += dt;
+    if (pipes.length === 0 || (pipes[pipes.length-1].x < width - PIPE_SPACING)) {
+      if (spawnTimer > PIPE_SPACING / PIPE_SPEED * 0.9) {
+        spawnPipe();
+        spawnTimer = 0;
+      }
+    }
+
+    for (let i = pipes.length - 1; i >= 0; i--) {
+      const p = pipes[i];
+      p.x -= PIPE_SPEED * dt;
+	
+	  // add points
+      if (!p.passed && p.x + PIPE_W < bird.x - bird.radius) {
+        p.passed = true;
+        score += 1;
+        updateScoreUI();
+        playBlink();
+      }
+
+      const topRect = { x: p.x, y: 0, w: PIPE_W, h: p.gapY - PIPE_GAP/2 };
+      const botRect = { x: p.x, y: p.gapY + PIPE_GAP/2, w: PIPE_W, h: height - FLOOR_HEIGHT - (p.gapY + PIPE_GAP/2) };
+
+      if (rectsIntersect(topRect.x, topRect.y, topRect.w, topRect.h, bird.x, bird.y, bird.radius) ||
+          rectsIntersect(botRect.x, botRect.y, botRect.w, botRect.h, bird.x, bird.y, bird.radius)) {
+
+        gameOver();
+        return;
+      }
+
+
+      if (p.x + PIPE_W < -50) {
+        pipes.splice(i,1);
+      }
+    }
+
+
+    if (bird.y + bird.radius > height - FLOOR_HEIGHT) {
+      bird.y = height - FLOOR_HEIGHT - bird.radius;
+      gameOver();
+      return;
+    }
+    if (bird.y - bird.radius < 0) {
+      bird.y = bird.radius;
+      bird.vy = 0;
+    }
+
+    render();
+
+    requestAnimationFrame(loop);
+  }
+
+  function render() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    drawBackground();
+
+    pipes.forEach(p => {
+      ctx.fillStyle = '#2e8b57';
+
+      const topH = p.gapY - PIPE_GAP/2;
+      roundRect(ctx, p.x, 0, PIPE_W, topH, 6);
+      const botY = p.gapY + PIPE_GAP/2;
+      const botH = height - FLOOR_HEIGHT - botY;
+      roundRect(ctx, p.x, botY, PIPE_W, botH, 6);
+      ctx.fillStyle = '#276b45';
+      ctx.fillRect(p.x, Math.max(0, topH - 8), PIPE_W, 8);
+      ctx.fillRect(p.x, botY, PIPE_W, 8);
+    });
+
+    ctx.fillStyle = '#d1a14a';
+    ctx.fillRect(0, height - FLOOR_HEIGHT, width, FLOOR_HEIGHT);
+    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+    for (let i=0;i<width;i+=24) {
+      ctx.fillRect(i, height - FLOOR_HEIGHT + 52 + ((i/24)%2)*6, 12, 4);
+    }
+
+    ctx.save();
+    const tilt = Math.max(-0.6, Math.min(0.6, bird.vy / 600));
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(tilt);
+    ctx.fillStyle = '#ffcc00';
+    ctx.beginPath();
+    ctx.arc(0, 0, bird.radius, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#f5b600';
+    ctx.beginPath();
+    ctx.ellipse(-4, 4, 10, 5, -0.9, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#333';
+    ctx.beginPath();
+    ctx.arc(6, -4, 3, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.font = '700 36px system-ui, -apple-system, "Segoe UI", Roboto';
+    ctx.textAlign = 'center';
+    ctx.fillText(score, width * 0.5, 60);
+  }
+
+  function drawBackground() {
+    const t = performance.now() / 1000;
+    ctx.save();
+    for (let i=0;i<5;i++) {
+      const cx = ((t * (10 + i*6) + i*200) % (width + 200)) - 100;
+      const cy = 60 + i * 30;
+      const r = 28 + (i%3)*8;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      roundRect(ctx, cx - r*1.6, cy - r*0.6, r*3.2, r*1.2, 20);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    if (w < 0) { x += w; w = -w; }
+    if (h < 0) { y += h; h = -h; }
+    r = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  reset();
+  centerMsg.style.display = 'block';
+
+  function updateCanvasSizeCSS() {
+    const rect = wrap.getBoundingClientRect();
+    resizeCanvas();
+  }
+  updateCanvasSizeCSS();
+
+})();
+</script>
+</body>
+</html>
+
+<!-- 
+you made it to the end of the template!
+honestly this took so long so hope it helps!
+-->
