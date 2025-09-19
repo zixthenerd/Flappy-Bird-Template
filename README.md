@@ -5,4 +5,4 @@ everything made by me and it combines html + javascript!
 
 
 
-[![My Website](https://img.shields.io/badge/MY_WEBSITE-#FF69B4?style=for-the-badge&logo=diaspora&logoColor=white)](https://zixthenerd.github.io/ZixTheNerdWebsite/)
+[![My Website](https://img.shields.io/badge/MY_WEBSITE-FF69B4?style=for-the-badge&logo=diaspora&logoColor=white)](https://zixthenerd.github.io/ZixTheNerdWebsite/)
